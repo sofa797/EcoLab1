@@ -1,28 +1,26 @@
 ﻿/*
- * <character encoding>
- *   Cyrillic (UTF-8 with signature) - Codepage 65001
- * </character encoding>
+ * <кодировка>
+ *   Кириллица (UTF-8 с сигнатурой) - кодовая страница 65001
+ * </кодировка>
  *
- * <summary>
+ * <сводка>
  *   CEcoLab2
- * </summary>
+ * </сводка>
  *
- * <description>
- *   This source code describes the implementation of the interfaces of CEcoLab2 (Lab 2, Fig. 3).
+ * <описание>
+ *   Здесь описана реализация интерфейсов компонента CEcoLab2 (лабораторная 2, рис. 3).
  *
- *   Inner components:
- *     E        - INCLUSION. IEcoCalculatorY of E is wrapped by our own IEcoCalculatorY; E itself
- *                AGGREGATES B, so IEcoCalculatorX of B is obtained with E->QueryInterface and wrapped
- *                by our own IEcoCalculatorX (E and B do not know about EcoLab2, they cannot be aggregated
- *                by it: E has no non-delegating IEcoUnknown).
- *     D        - INCLUSION (D includes A itself); C - INCLUSION. They are used by CheckCalculators.
- *     Eco.Lab1 - AGGREGATION. EcoLab1 gets our controlling IEcoUnknown, and every other requested
- *                interface (IEcoPolynomialMath, IEcoLab1Scheme) is passed to it directly.
- * </description>
+ *   Внутренние компоненты:
+ *     A, D, C  - включение. EcoLab2 создаёт их сам и вызывает через собственные указатели
+ *                (D сам включает A). Они используются в HornerInt и CheckCalculators.
+ *     Eco.Lab1 - агрегирование. Eco.Lab1 получает наш управляющий IEcoUnknown, а все остальные
+ *                запрошенные интерфейсы (IEcoPolynomialMath, IEcoCalculatorX, IEcoCalculatorY)
+ *                отдаются клиенту напрямую. Сам Eco.Lab1 агрегирует B и включает E.
+ * </описание>
  *
- * <author>
- *   Copyright (c) 2026 . All rights reserved.
- * </author>
+ * <автор>
+ *   Copyright (c) 2026. Все права защищены.
+ * </автор>
  *
  */
 
@@ -31,13 +29,12 @@
 #include "IEcoInterfaceBus1MemExt.h"
 #include "CEcoLab2.h"
 #include "IdEcoLab1.h"
+#include "IdEcoCalculatorA.h"
 #include "IdEcoCalculatorC.h"
 #include "IdEcoCalculatorD.h"
 #include "IdEcoCalculatorE.h"
 
 #define ECOLAB2_FROM_INONDELEGATING(me) ((CEcoLab2*)((char*)(me) - 1 * sizeof(void*)))
-#define ECOLAB2_FROM_IX(me)             ((CEcoLab2*)((char*)(me) - 2 * sizeof(void*)))
-#define ECOLAB2_FROM_IY(me)             ((CEcoLab2*)((char*)(me) - 3 * sizeof(void*)))
 #define ECOLAB2_ADDREF_OUTER(pCMe)      ((pCMe)->m_pIUnkOuter->pVTbl->AddRef((pCMe)->m_pIUnkOuter))
 
 /* ===================================================================== */
@@ -61,25 +58,9 @@ static int16_t ECOCALLMETHOD CEcoLab2_NondelegatingQueryInterface(/* in */ IEcoU
         *ppv = &pCMe->m_pVTblINondelegatingUnk;
         ++pCMe->m_cRef;
     }
-    else if ( IsEqualUGUID(riid, &IID_IEcoCalculatorX) ) {
-        if (pCMe->m_pIncEX == 0) {
-            *ppv = 0;
-            return ERR_ECO_NOINTERFACE;
-        }
-        *ppv = &pCMe->m_pVTblIX;
-        ECOLAB2_ADDREF_OUTER(pCMe);
-    }
-    else if ( IsEqualUGUID(riid, &IID_IEcoCalculatorY) ) {
-        if (pCMe->m_pIncEY == 0) {
-            *ppv = 0;
-            return ERR_ECO_NOINTERFACE;
-        }
-        *ppv = &pCMe->m_pVTblIY;
-        ECOLAB2_ADDREF_OUTER(pCMe);
-    }
     else {
-        /* AGGREGATION of Eco.Lab1: everything else (IEcoPolynomialMath, IEcoLab1Scheme) is asked
-         * from the aggregated component, and its pointer goes directly to the client */
+        /* Агрегирование Eco.Lab1: всё остальное (IEcoLab1 = IEcoPolynomialMath, IEcoCalculatorX из B,
+         * IEcoCalculatorY через E) запрашиваем у агрегированного компонента, его указатель уходит клиенту напрямую */
         if (pCMe->m_pLab1Unk == 0) {
             *ppv = 0;
             return ERR_ECO_NOINTERFACE;
@@ -144,7 +125,7 @@ static uint32_t ECOCALLMETHOD CEcoLab2_Release(/* in */ IEcoLab2Ptr_t me) {
 
 #define ECOLAB2_FITS_INT16(v) ((v) >= -32768L && (v) <= 32767L)
 
-/* Horner scheme with INTEGER coefficients: only the included calculators do the arithmetic */
+/* Схема Горнера с целыми коэффициентами: арифметику выполняют только калькуляторы */
 static int16_t ECOCALLMETHOD CEcoLab2_HornerInt(/* in */ IEcoLab2Ptr_t me, /* in */ const int16_t* coeffs, /* in */ uint32_t num_coeffs, /* in */ int16_t x, /* out */ int32_t* result) {
     CEcoLab2* pCMe = (CEcoLab2*)me;
     int32_t r = 0;
@@ -153,7 +134,7 @@ static int16_t ECOCALLMETHOD CEcoLab2_HornerInt(/* in */ IEcoLab2Ptr_t me, /* in
     if (me == 0 || coeffs == 0 || result == 0 || num_coeffs == 0) {
         return ECOLAB2_ERR_ARG;
     }
-    if (pCMe->m_pIncEX == 0 || pCMe->m_pIncEY == 0) {
+    if (pCMe->m_pIncAX == 0 || pCMe->m_pIncDY == 0) {
         return ECOLAB2_ERR_NOCALC;
     }
     r = coeffs[0];
@@ -161,160 +142,71 @@ static int16_t ECOCALLMETHOD CEcoLab2_HornerInt(/* in */ IEcoLab2Ptr_t me, /* in
         if (!ECOLAB2_FITS_INT16(r)) {
             return ECOLAB2_ERR_RANGE;
         }
-        /* r = r * x   (IEcoCalculatorY of E) */
-        r = pCMe->m_pIncEY->pVTbl->Multiplication(pCMe->m_pIncEY, (int16_t)r, x);
+        /* r = r * x   (IEcoCalculatorY включённого D) */
+        r = pCMe->m_pIncDY->pVTbl->Multiplication(pCMe->m_pIncDY, (int16_t)r, x);
         if (!ECOLAB2_FITS_INT16(r)) {
             return ECOLAB2_ERR_RANGE;
         }
-        /* r = r + c[i]   (IEcoCalculatorX of B, taken through E) */
-        r = pCMe->m_pIncEX->pVTbl->Addition(pCMe->m_pIncEX, (int16_t)r, coeffs[i]);
+        /* r = r + c[i]   (IEcoCalculatorX включённого A) */
+        r = pCMe->m_pIncAX->pVTbl->Addition(pCMe->m_pIncAX, (int16_t)r, coeffs[i]);
     }
     *result = r;
     return ECOLAB2_OK;
 }
 
-/* The same four operations through E+B, D+A and C must give the same results */
+/*
+ * Одни и те же четыре операции через A+D, через C и через агрегированный Eco.Lab1 (B агрегирован, E включён)
+     * должны давать одинаковый результат. Указатели агрегированного компонента берутся только на время вызова:
+     * сохранённый интерфейс собственного агрегата держал бы ссылку на нас самих.
+ */
 static int16_t ECOCALLMETHOD CEcoLab2_CheckCalculators(/* in */ IEcoLab2Ptr_t me, /* in */ int16_t a, /* in */ int16_t b) {
     CEcoLab2* pCMe = (CEcoLab2*)me;
+    IEcoCalculatorX* pBX = 0;
+    IEcoCalculatorY* pEY = 0;
     int32_t ref;
+    int16_t res = ECOLAB2_OK;
 
     if (me == 0 || b == 0) {
         return ECOLAB2_ERR_ARG;
     }
-    if (pCMe->m_pIncEX == 0 || pCMe->m_pIncEY == 0 || pCMe->m_pIncDX == 0 || pCMe->m_pIncDY == 0 ||
-        pCMe->m_pIncCX == 0 || pCMe->m_pIncCY == 0) {
+    if (pCMe->m_pIncAX == 0 || pCMe->m_pIncDY == 0 || pCMe->m_pIncCX == 0 || pCMe->m_pIncCY == 0 || pCMe->m_pLab1Unk == 0) {
         return ECOLAB2_ERR_NOCALC;
     }
-
-    /* 1. Addition */
-    ref = pCMe->m_pIncEX->pVTbl->Addition(pCMe->m_pIncEX, a, b);
-    if (pCMe->m_pIncDX->pVTbl->Addition(pCMe->m_pIncDX, a, b) != ref ||
-        pCMe->m_pIncCX->pVTbl->Addition(pCMe->m_pIncCX, a, b) != ref) {
-        return 1;
+    if (pCMe->m_pLab1Unk->pVTbl->QueryInterface(pCMe->m_pLab1Unk, &IID_IEcoCalculatorX, (void**)&pBX) != 0 || pBX == 0 ||
+        pCMe->m_pLab1Unk->pVTbl->QueryInterface(pCMe->m_pLab1Unk, &IID_IEcoCalculatorY, (void**)&pEY) != 0 || pEY == 0) {
+        res = ECOLAB2_ERR_NOCALC;
+        goto Done;
     }
-    /* 2. Subtraction */
-    ref = pCMe->m_pIncEX->pVTbl->Subtraction(pCMe->m_pIncEX, a, b);
-    if (pCMe->m_pIncDX->pVTbl->Subtraction(pCMe->m_pIncDX, a, b) != ref ||
-        pCMe->m_pIncCX->pVTbl->Subtraction(pCMe->m_pIncCX, a, b) != ref) {
-        return 2;
-    }
-    /* 3. Multiplication */
-    ref = pCMe->m_pIncEY->pVTbl->Multiplication(pCMe->m_pIncEY, a, b);
-    if (pCMe->m_pIncDY->pVTbl->Multiplication(pCMe->m_pIncDY, a, b) != ref ||
-        pCMe->m_pIncCY->pVTbl->Multiplication(pCMe->m_pIncCY, a, b) != ref) {
-        return 3;
-    }
-    /* 4. Division */
-    ref = pCMe->m_pIncEY->pVTbl->Division(pCMe->m_pIncEY, a, b);
-    if (pCMe->m_pIncDY->pVTbl->Division(pCMe->m_pIncDY, a, b) != ref ||
-        pCMe->m_pIncCY->pVTbl->Division(pCMe->m_pIncCY, a, b) != ref) {
-        return 4;
-    }
-    return ECOLAB2_OK;
-}
 
-/* ===================================================================== */
-/*  IEcoCalculatorX / IEcoCalculatorY - INCLUSION of E (and B inside E)  */
-/* ===================================================================== */
-
-static int16_t ECOCALLMETHOD CEcoLab2_IX_QueryInterface(/* in */ IEcoCalculatorXPtr_t me, /* in */ const UGUID* riid, /* out */ voidptr_t* ppv) {
-    CEcoLab2* pCMe = 0;
-
-    if (me == 0 || ppv == 0) {
-        return ERR_ECO_POINTER;
+    /* 1. Сложение: A, C, B */
+    ref = pCMe->m_pIncAX->pVTbl->Addition(pCMe->m_pIncAX, a, b);
+    if (pCMe->m_pIncCX->pVTbl->Addition(pCMe->m_pIncCX, a, b) != ref || pBX->pVTbl->Addition(pBX, a, b) != ref) {
+        res = 1; goto Done;
     }
-    pCMe = ECOLAB2_FROM_IX(me);
-    return pCMe->m_pIUnkOuter->pVTbl->QueryInterface(pCMe->m_pIUnkOuter, riid, ppv);
-}
-
-static uint32_t ECOCALLMETHOD CEcoLab2_IX_AddRef(/* in */ IEcoCalculatorXPtr_t me) {
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
+    /* 2. Вычитание: A, C, B */
+    ref = pCMe->m_pIncAX->pVTbl->Subtraction(pCMe->m_pIncAX, a, b);
+    if (pCMe->m_pIncCX->pVTbl->Subtraction(pCMe->m_pIncCX, a, b) != ref || pBX->pVTbl->Subtraction(pBX, a, b) != ref) {
+        res = 2; goto Done;
     }
-    return ECOLAB2_FROM_IX(me)->m_pIUnkOuter->pVTbl->AddRef(ECOLAB2_FROM_IX(me)->m_pIUnkOuter);
-}
-
-static uint32_t ECOCALLMETHOD CEcoLab2_IX_Release(/* in */ IEcoCalculatorXPtr_t me) {
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
+    /* 3. Умножение: D, C, E */
+    ref = pCMe->m_pIncDY->pVTbl->Multiplication(pCMe->m_pIncDY, a, b);
+    if (pCMe->m_pIncCY->pVTbl->Multiplication(pCMe->m_pIncCY, a, b) != ref || pEY->pVTbl->Multiplication(pEY, a, b) != ref) {
+        res = 3; goto Done;
     }
-    return ECOLAB2_FROM_IX(me)->m_pIUnkOuter->pVTbl->Release(ECOLAB2_FROM_IX(me)->m_pIUnkOuter);
-}
-
-static int32_t ECOCALLMETHOD CEcoLab2_Addition(/* in */ IEcoCalculatorXPtr_t me, /* in */ int16_t a, /* in */ int16_t b) {
-    CEcoLab2* pCMe = 0;
-
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
+    /* 4. Деление: D, C, E */
+    ref = pCMe->m_pIncDY->pVTbl->Division(pCMe->m_pIncDY, a, b);
+    if (pCMe->m_pIncCY->pVTbl->Division(pCMe->m_pIncCY, a, b) != ref || pEY->pVTbl->Division(pEY, a, b) != ref) {
+        res = 4; goto Done;
     }
-    pCMe = ECOLAB2_FROM_IX(me);
-    if (pCMe->m_pIncEX == 0) {
-        return 0;
-    }
-    return pCMe->m_pIncEX->pVTbl->Addition(pCMe->m_pIncEX, a, b);
-}
 
-static int16_t ECOCALLMETHOD CEcoLab2_Subtraction(/* in */ IEcoCalculatorXPtr_t me, /* in */ int16_t a, /* in */ int16_t b) {
-    CEcoLab2* pCMe = 0;
-
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
+Done:
+    if (pEY != 0) {
+        pEY->pVTbl->Release(pEY);
     }
-    pCMe = ECOLAB2_FROM_IX(me);
-    if (pCMe->m_pIncEX == 0) {
-        return 0;
+    if (pBX != 0) {
+        pBX->pVTbl->Release(pBX);
     }
-    return pCMe->m_pIncEX->pVTbl->Subtraction(pCMe->m_pIncEX, a, b);
-}
-
-static int16_t ECOCALLMETHOD CEcoLab2_IY_QueryInterface(/* in */ IEcoCalculatorYPtr_t me, /* in */ const UGUID* riid, /* out */ voidptr_t* ppv) {
-    CEcoLab2* pCMe = 0;
-
-    if (me == 0 || ppv == 0) {
-        return ERR_ECO_POINTER;
-    }
-    pCMe = ECOLAB2_FROM_IY(me);
-    return pCMe->m_pIUnkOuter->pVTbl->QueryInterface(pCMe->m_pIUnkOuter, riid, ppv);
-}
-
-static uint32_t ECOCALLMETHOD CEcoLab2_IY_AddRef(/* in */ IEcoCalculatorYPtr_t me) {
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
-    }
-    return ECOLAB2_FROM_IY(me)->m_pIUnkOuter->pVTbl->AddRef(ECOLAB2_FROM_IY(me)->m_pIUnkOuter);
-}
-
-static uint32_t ECOCALLMETHOD CEcoLab2_IY_Release(/* in */ IEcoCalculatorYPtr_t me) {
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
-    }
-    return ECOLAB2_FROM_IY(me)->m_pIUnkOuter->pVTbl->Release(ECOLAB2_FROM_IY(me)->m_pIUnkOuter);
-}
-
-static int32_t ECOCALLMETHOD CEcoLab2_Multiplication(/* in */ IEcoCalculatorYPtr_t me, /* in */ int16_t a, /* in */ int16_t b) {
-    CEcoLab2* pCMe = 0;
-
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
-    }
-    pCMe = ECOLAB2_FROM_IY(me);
-    if (pCMe->m_pIncEY == 0) {
-        return 0;
-    }
-    return pCMe->m_pIncEY->pVTbl->Multiplication(pCMe->m_pIncEY, a, b);
-}
-
-static int16_t ECOCALLMETHOD CEcoLab2_Division(/* in */ IEcoCalculatorYPtr_t me, /* in */ int16_t a, /* in */ int16_t b) {
-    CEcoLab2* pCMe = 0;
-
-    if (me == 0) {
-        return -1; /* ERR_ECO_POINTER */
-    }
-    pCMe = ECOLAB2_FROM_IY(me);
-    if (pCMe->m_pIncEY == 0 || b == 0) {
-        return 0;
-    }
-    return pCMe->m_pIncEY->pVTbl->Division(pCMe->m_pIncEY, a, b);
+    return res;
 }
 
 /* ===================================================================== */
@@ -332,7 +224,12 @@ static int16_t ECOCALLMETHOD initCEcoLab2(/*in*/ CEcoLab2Ptr_t me, /* in */ IEco
         return result;
     }
 
-    pCMe->m_pISys = (IEcoSystem1*)pIUnkSystem;
+    /* Компонент берёт свою ссылку на системный интерфейс (отпускается в Delete) */
+    result = pIUnkSystem->pVTbl->QueryInterface(pIUnkSystem, &GID_IEcoSystem, (void**)&pCMe->m_pISys);
+    if (result != 0 || pCMe->m_pISys == 0) {
+        pCMe->m_pISys = 0;
+        return ERR_ECO_NOSYSTEM;
+    }
 
     result = pCMe->m_pISys->pVTbl->QueryInterface(pCMe->m_pISys, &IID_IEcoInterfaceBus1, (void**)&pIBus);
     if (result != 0 || pIBus == 0) {
@@ -351,24 +248,15 @@ static int16_t ECOCALLMETHOD initCEcoLab2(/*in*/ CEcoLab2Ptr_t me, /* in */ IEco
         return ERR_ECO_GET_MEMORY_ALLOCATOR;
     }
 
-    /* INCLUSION of E: IEcoCalculatorY of E ... */
-    result = pIBus->pVTbl->QueryComponent(pIBus, &CID_EcoCalculatorE, 0, &IID_IEcoCalculatorY, (void**)&pCMe->m_pIncEY);
-    if (result != 0 || pCMe->m_pIncEY == 0) {
-        goto Fail;
-    }
-    /* ... and IEcoCalculatorX of B, which E aggregates (any interface gives access to any other) */
-    result = pCMe->m_pIncEY->pVTbl->QueryInterface(pCMe->m_pIncEY, &IID_IEcoCalculatorX, (void**)&pCMe->m_pIncEX);
-    if (result != 0 || pCMe->m_pIncEX == 0) {
+    /* Включение A: IEcoCalculatorX */
+    result = pIBus->pVTbl->QueryComponent(pIBus, &CID_EcoCalculatorA, 0, &IID_IEcoCalculatorX, (void**)&pCMe->m_pIncAX);
+    if (result != 0 || pCMe->m_pIncAX == 0) {
         goto Fail;
     }
 
-    /* INCLUSION of D (D includes A): IEcoCalculatorY and, through it, IEcoCalculatorX */
+    /* Включение D: IEcoCalculatorY */
     result = pIBus->pVTbl->QueryComponent(pIBus, &CID_EcoCalculatorD, 0, &IID_IEcoCalculatorY, (void**)&pCMe->m_pIncDY);
     if (result != 0 || pCMe->m_pIncDY == 0) {
-        goto Fail;
-    }
-    result = pCMe->m_pIncDY->pVTbl->QueryInterface(pCMe->m_pIncDY, &IID_IEcoCalculatorX, (void**)&pCMe->m_pIncDX);
-    if (result != 0 || pCMe->m_pIncDX == 0) {
         goto Fail;
     }
 
@@ -417,10 +305,8 @@ static void ECOCALLMETHOD deleteCEcoLab2(/* in */ CEcoLab2Ptr_t pCMe) {
     if (pCMe != 0) {
         pIMem = pCMe->m_pIMem;
 
-        /* Included calculators: X before Y, the owning component (E, D, C) goes last */
-        if (pCMe->m_pIncEX != 0) { pCMe->m_pIncEX->pVTbl->Release(pCMe->m_pIncEX); pCMe->m_pIncEX = 0; }
-        if (pCMe->m_pIncEY != 0) { pCMe->m_pIncEY->pVTbl->Release(pCMe->m_pIncEY); pCMe->m_pIncEY = 0; }
-        if (pCMe->m_pIncDX != 0) { pCMe->m_pIncDX->pVTbl->Release(pCMe->m_pIncDX); pCMe->m_pIncDX = 0; }
+        /* Включённые калькуляторы A, D и C */
+        if (pCMe->m_pIncAX != 0) { pCMe->m_pIncAX->pVTbl->Release(pCMe->m_pIncAX); pCMe->m_pIncAX = 0; }
         if (pCMe->m_pIncDY != 0) { pCMe->m_pIncDY->pVTbl->Release(pCMe->m_pIncDY); pCMe->m_pIncDY = 0; }
         if (pCMe->m_pIncCX != 0) { pCMe->m_pIncCX->pVTbl->Release(pCMe->m_pIncCX); pCMe->m_pIncCX = 0; }
         if (pCMe->m_pIncCY != 0) { pCMe->m_pIncCY->pVTbl->Release(pCMe->m_pIncCY); pCMe->m_pIncCY = 0; }
@@ -453,30 +339,10 @@ static IEcoUnknownVTbl g_x000000000000000000000000000000AAVTblLab2 = {
     CEcoLab2_NondelegatingRelease
 };
 
-/* IEcoCalculatorX Virtual Table (inclusion) */
-static IEcoCalculatorXVTbl g_x9322111622484742AE0682819447843DVTblLab2 = {
-    CEcoLab2_IX_QueryInterface,
-    CEcoLab2_IX_AddRef,
-    CEcoLab2_IX_Release,
-    CEcoLab2_Addition,
-    CEcoLab2_Subtraction
-};
-
-/* IEcoCalculatorY Virtual Table (inclusion) */
-static IEcoCalculatorYVTbl g_xBD6414C29096423EA90C04D77AFD1CADVTblLab2 = {
-    CEcoLab2_IY_QueryInterface,
-    CEcoLab2_IY_AddRef,
-    CEcoLab2_IY_Release,
-    CEcoLab2_Multiplication,
-    CEcoLab2_Division
-};
-
 /* Object Instance (prototype that the factory copies) */
 CEcoLab2 g_xCEcoLab2 = {
     &g_x9B3E7A1258C44D068F21C4A0D7E69B35VTbl,
     &g_x000000000000000000000000000000AAVTblLab2,
-    &g_x9322111622484742AE0682819447843DVTblLab2,
-    &g_xBD6414C29096423EA90C04D77AFD1CADVTblLab2,
 
     initCEcoLab2,
     createCEcoLab2,
@@ -485,8 +351,9 @@ CEcoLab2 g_xCEcoLab2 = {
     0, /* m_pIMem */
     0, /* m_pISys */
     0, /* m_pIUnkOuter */
-    0, 0, /* m_pIncEY, m_pIncEX */
-    0, 0, /* m_pIncDY, m_pIncDX */
-    0, 0, /* m_pIncCY, m_pIncCX */
+    0,    /* m_pIncAX */
+    0,    /* m_pIncDY */
+    0, 0, /* m_pIncCX, m_pIncCY */
     0     /* m_pLab1Unk */
 };
+

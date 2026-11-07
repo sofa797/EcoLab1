@@ -190,7 +190,8 @@ static int16_t ECOCALLMETHOD CEcoLab2Factory_Alloc(/* in */ struct IEcoComponent
     /* Allocating memory for instance data */
     pCObj = (CEcoLab2*)pIMem->pVTbl->Alloc(pIMem, sizeof(CEcoLab2));
     if (pCObj == 0) {
-        /* Freeing in case of an error */
+        /* Освобождаем ресурсы при ошибке */
+        pIMem->pVTbl->Release(pIMem);
         pIBus->pVTbl->Release(pIBus);
         pISys->pVTbl->Release(pISys);
         return ERR_ECO_OUTOFMEMORY;
@@ -205,22 +206,36 @@ static int16_t ECOCALLMETHOD CEcoLab2Factory_Alloc(/* in */ struct IEcoComponent
     /* Component initialization */
     result = pCObj->Init(pCObj, pISystem);
     if (result != 0) {
-        /* the inner components are not available: free what was created */
-        pIUnk = (IEcoUnknown*)&pCObj->m_pVTblINondelegatingUnk;
-        pIUnk->pVTbl->Release(pIUnk);
+        if (pCObj->m_pIMem == 0) {
+            /* Init не успел взять распределитель памяти: сырую память освобождаем здесь */
+            if (pCObj->m_pISys != 0) {
+                pCObj->m_pISys->pVTbl->Release(pCObj->m_pISys);
+            }
+            pIMem->pVTbl->Free(pIMem, pCObj);
+        }
+        else {
+            /* объект освобождает себя (и всё, что держит) через свой неделегирующий Release */
+            pIUnk = (IEcoUnknown*)&pCObj->m_pVTblINondelegatingUnk;
+            pIUnk->pVTbl->Release(pIUnk);
+        }
+        pIMem->pVTbl->Release(pIMem);
         pIBus->pVTbl->Release(pIBus);
         pISys->pVTbl->Release(pISys);
         return result;
     }
 
-    /* Getting a pointer to the interface.
-     * Lab 2: the NON-DELEGATING IEcoUnknown (the 2nd table pointer of the object) is used, because
-     * when the component is aggregated the delegating functions would go to the outer component. */
+    /* Берём указатель на интерфейс из неделегирующую IEcoUnknown (второй указатель на таблицу):
+ * если компонент агрегирован, делегирующие функции ушли бы во внешний компонент. */
     pIUnk = (IEcoUnknown*)&pCObj->m_pVTblINondelegatingUnk;
     result = pIUnk->pVTbl->QueryInterface(pIUnk, riid, ppv);
 
     /* Decrementing the reference requested by the Component Factory */
     pIUnk->pVTbl->Release(pIUnk);
+
+    /* Фабрика отпускает свои ссылки (объект взял собственные в Init) */
+    pIMem->pVTbl->Release(pIMem);
+    pIBus->pVTbl->Release(pIBus);
+    pISys->pVTbl->Release(pISys);
 
     return result;
 }
@@ -325,3 +340,4 @@ ECO_EXPORT IEcoComponentFactory* ECOCALLMETHOD GetIEcoComponentFactoryPtr() {
 #elif ECO_LIB
 IEcoComponentFactory* GetIEcoComponentFactoryPtr_2C8F6E4B1D934A57B0E65A7C93D1F482 = (IEcoComponentFactory*)&g_x2C8F6E4B1D934A57B0E65A7C93D1F482Factory;
 #endif
+

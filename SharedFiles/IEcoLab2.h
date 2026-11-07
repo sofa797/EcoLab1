@@ -46,16 +46,16 @@ typedef struct IEcoLab2VTbl {
 
     /* IEcoLab2 */
     /*
-     * HornerInt: value of the polynomial c[0]*x^n + ... + c[n] (n = num_coeffs - 1) with INTEGER
-     * coefficients at the point x. Only the calculators are used: Multiplication (IEcoCalculatorY)
-     * and Addition (IEcoCalculatorX) - the Horner scheme  r = r*x + c[i].
+     * HornerInt: значение многочлена c[0]*x^n + ... + c[n] (n = num_coeffs - 1) с целыми
+     * коэффициентами в точке x. Вся арифметика идёт через калькуляторы: умножение (IEcoCalculatorY
+     * включённого D) и сложение (IEcoCalculatorX включённого A) - схема Горнера r = r*x + c[i].
      */
     int16_t (ECOCALLMETHOD *HornerInt)(/* in */ IEcoLab2Ptr_t me, /* in */ const int16_t* coeffs, /* in */ uint32_t num_coeffs, /* in */ int16_t x, /* out */ int32_t* result);
     /*
-     * CheckCalculators: performs +, -, *, / on (a, b) through EVERY connected calculator
-     * (E with the aggregated B, D with the included A, C) and compares the results.
-     * Returns 0 if all of them agree, otherwise the number (1..4) of the first operation that differs.
-     * b must be non-zero.
+     * CheckCalculators: выполняет +, -, *, / над (a, b) через каждый подключённый калькулятор
+     * (A и D, C, а также B и E, которые находятся в агрегированном Eco.Lab1) и сравнивает результаты.
+     * Возвращает 0, если все совпали, иначе номер (1..4) первой операции с расхождением.
+     * b не должно быть нулём.
      */
     int16_t (ECOCALLMETHOD *CheckCalculators)(/* in */ IEcoLab2Ptr_t me, /* in */ int16_t a, /* in */ int16_t b);
 
@@ -66,3 +66,4 @@ interface IEcoLab2 {
 } IEcoLab2;
 
 #endif /* __I_ECOLAB2_H__ */
+
