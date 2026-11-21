@@ -7,7 +7,9 @@
 ROOT="${1:-.}"
 LIB="$2"
 FILES="$ROOT/SourceFiles/CEcoLab1.c $ROOT/SourceFiles/CEcoPolyAberth.c $ROOT/SourceFiles/CEcoPolyLaguerre.c \
-$ROOT/HeaderFiles/EcoPolyCommon.h $ROOT/SharedFiles/IEcoPolynomialMath.h"
+$ROOT/HeaderFiles/EcoPolyCommon.h $ROOT/SharedFiles/IEcoPolynomialMath.h \
+$ROOT/HeaderFiles/EcoPolyEvents.h $ROOT/SharedFiles/IEcoLab1Events.h $ROOT/SharedFiles/IEcoConnectionPoint.h \
+$ROOT/SharedFiles/IEcoConnectionPointContainer.h $ROOT/SharedFiles/IEcoEnumConnectionPoints.h $ROOT/SharedFiles/IEcoEnumConnections.h"
 FORBID='\b(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|strlen|strcpy|strcmp|sqrt|sqrtf|fabs|fabsl|abs|labs|sin|cos|tan|atan|atan2|exp|log|pow|floor|ceil|fmod|hypot|printf|scanf|puts|getchar)[[:space:]]*\('
 fail=0
 echo "== 1. #include <...> в файлах компонента (должно быть пусто)"

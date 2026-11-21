@@ -24,6 +24,7 @@
 #include "IEcoPolynomialMath.h"
 #include "IEcoSystem1.h"
 #include "IdEcoMemoryManager1.h"
+#include "EcoPolyEvents.h"
 
 typedef struct CEcoPolyLaguerre_4D0499F1* CEcoPolyLaguerre_4D0499F1Ptr_t;
 
@@ -49,6 +50,9 @@ typedef struct CEcoPolyLaguerre_4D0499F1 {
 
     /* System interface */
     IEcoSystem1* m_pISys;
+
+    /* Точка подключения исходящего интерфейса событий IEcoLab1Events (задание 3) */
+    EcoPolyConn m_Conn;
 
     /* The component is stateless (service approach): all data are passed to the methods as parameters */
 

@@ -35,13 +35,17 @@
  *   z_k <- z_k - p(z_k) / prod_{j != k} (z_k - z_j),  p - monic polynomial.
  * All roots are refined simultaneously; the updated values are used at once (Gauss-Seidel).
  */
-static int16_t EcoPolyDK_Core(const long double* c, uint32_t n, EcoComplexL* z) {
+static int16_t EcoPolyDK_Core(const long double* c, uint32_t n, EcoComplexL* z, EcoPolyObserver* obs) {
     EcoComplexL p, d, delta, diff;
     long double maxstep, step;
     long double best;
     uint32_t j, k, iter, stall;
+    int16_t found[ECO_POLY_MAX_DEGREE];       /* корень k уже объявлен событием OnRootFound */
 
     EcoPoly_InitialGuess(c, n, z);
+    for (k = 0; k < n; k++) {
+        found[k] = 0;
+    }
     maxstep = 1.0L;
     best = 1.0e30L;
     stall = 0;
@@ -59,6 +63,7 @@ static int16_t EcoPolyDK_Core(const long double* c, uint32_t n, EcoComplexL* z) 
             if (EcoPoly_Norm2(d) == 0.0L) {
                 /* two approximations coincide - shift slightly */
                 EcoPoly_Perturb(&z[k]);
+                EcoPoly_ObsCollision(obs, k);      /* событие OnCollision */
                 maxstep = 1.0L;
                 continue;
             }
@@ -68,7 +73,12 @@ static int16_t EcoPolyDK_Core(const long double* c, uint32_t n, EcoComplexL* z) 
             if (step > maxstep) {
                 maxstep = step;
             }
+            if (!found[k] && step <= ECO_POLY_ROOT_TOL2) {
+                found[k] = 1;
+                EcoPoly_ObsRoot(obs, iter + 1, k, z[k]);   /* событие OnRootFound */
+            }
         }
+        EcoPoly_ObsIter(obs, z, n, maxstep);       /* событие OnIteration */
         if (maxstep <= ECO_POLY_TOL2) {
             return ECO_POLY_OK;
         }
@@ -108,6 +118,11 @@ static int16_t ECOCALLMETHOD CEcoLab1_18D23C4C_QueryInterface(/* in */ IEcoPolyn
     /* Validate and retrieve requested interface */
     if ( IsEqualUGUID(riid, &IID_IEcoPolynomialMath) ) {
         *ppv = &pCMe->m_pVTblIEcoPolynomialMath;
+        pCMe->m_pVTblIEcoPolynomialMath->AddRef((IEcoPolynomialMath*)pCMe);
+    }
+    else if ( IsEqualUGUID(riid, &IID_IEcoConnectionPointContainer) ) {
+        /* интерфейс контейнера точек подключения: указатель на m_Conn (его первое поле - таблица) */
+        *ppv = &pCMe->m_Conn;
         pCMe->m_pVTblIEcoPolynomialMath->AddRef((IEcoPolynomialMath*)pCMe);
     }
     else if ( IsEqualUGUID(riid, &IID_IEcoUnknown) ) {
@@ -190,21 +205,21 @@ static int16_t ECOCALLMETHOD CEcoLab1_18D23C4C_roots(/* in */ IEcoPolynomialMath
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsD(EcoPolyDK_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsD(EcoPolyDK_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoLab1_18D23C4C*)me)->m_Conn));
 }
 
 static int16_t ECOCALLMETHOD CEcoLab1_18D23C4C_rootsf(/* in */ IEcoPolynomialMathPtr_t me, /* in */ const float* coeffs, /* in */ uint32_t num_coeffs, /* out */ EcoComplexF* out_roots, /* out */ uint32_t* out_count) {
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsF(EcoPolyDK_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsF(EcoPolyDK_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoLab1_18D23C4C*)me)->m_Conn));
 }
 
 static int16_t ECOCALLMETHOD CEcoLab1_18D23C4C_rootsl(/* in */ IEcoPolynomialMathPtr_t me, /* in */ const long double* coeffs, /* in */ uint32_t num_coeffs, /* out */ EcoComplexL* out_roots, /* out */ uint32_t* out_count) {
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsL(EcoPolyDK_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsL(EcoPolyDK_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoLab1_18D23C4C*)me)->m_Conn));
 }
 
 /*
@@ -249,6 +264,10 @@ static int16_t ECOCALLMETHOD initCEcoLab1_18D23C4C(/*in*/ CEcoLab1_18D23C4CPtr_t
     /* Check */
     if (result != 0 || pCMe->m_pIMem == 0) {
         result = ERR_ECO_GET_MEMORY_ALLOCATOR;
+    }
+    else {
+        /* Подготавливаем точку подключения компонента (задание 3) */
+        EcoPolyEv_Init(&pCMe->m_Conn, (IEcoUnknown*)&pCMe->m_pVTblIEcoPolynomialMath, pCMe->m_pIMem, "Durand-Kerner (EcoLab1)");
     }
 
     /* Freeing */
@@ -295,6 +314,8 @@ static void ECOCALLMETHOD deleteCEcoLab1_18D23C4C(/* in */ CEcoLab1_18D23C4CPtr_
 
     if (pCMe != 0 ) {
         pIMem = pCMe->m_pIMem;
+        /* Отпускаем приёмники, которые клиент не отключил */
+        EcoPolyEv_Done(&pCMe->m_Conn);
         /* Freeing */
         if ( pCMe->m_pISys != 0 ) {
             pCMe->m_pISys->pVTbl->Release(pCMe->m_pISys);
@@ -323,5 +344,6 @@ CEcoLab1_18D23C4C g_xCEcoLab1_18D23C4C = {
     deleteCEcoLab1_18D23C4C,
     1, /* m_cRef */
     0, /* m_pIMem */
-    0  /* m_pISys */
+    0, /* m_pISys */
+    {0} /* m_Conn */
 };

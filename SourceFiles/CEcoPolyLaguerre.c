@@ -59,8 +59,8 @@ static long double EcoPolyLaguerre_Bound(const long double* c, uint32_t n) {
 }
 
 /* One root of the monic polynomial c[0..n] (c[0] = 1) different from the k found roots r[0..k-1] */
-static int16_t EcoPolyLaguerre_Find(const long double* c, uint32_t n, const EcoComplexL* r, uint32_t k,
-                                    long double bound, EcoComplexL* x) {
+static int16_t EcoPolyLaguerre_Find(const long double* c, uint32_t n, EcoComplexL* r, uint32_t k,
+                                    long double bound, EcoComplexL* x, EcoPolyObserver* obs) {
     EcoComplexL p, dp, d2, gp, g, h, s1, s2, t, sq, gplus, gminus, den, dx;
     long double dm, ap, ab, dn;
     uint32_t i, j, iter, m;
@@ -113,6 +113,7 @@ static int16_t EcoPolyLaguerre_Find(const long double* c, uint32_t n, const EcoC
         }
         if (bad || EcoPoly_Norm2(den) == 0.0L) {
             /* degenerate point (x coincides with a found root, or G = 0): shift x */
+            EcoPoly_ObsCollision(obs, k);              /* событие OnCollision */
             x->re += (1.0L + EcoPoly_Norm1(*x)) * 0.3L;
             x->im += (1.0L + EcoPoly_Norm1(*x)) * 0.2L;
             continue;
@@ -128,6 +129,10 @@ static int16_t EcoPolyLaguerre_Find(const long double* c, uint32_t n, const EcoC
             dx = EcoPoly_MulR(dx, g_LaguerreFrac[(iter / 10) % 8]);
         }
         *x = EcoPoly_Sub(*x, dx);
+        /* событие OnIteration: найденные корни r[0..k-1] и текущее приближение k-го корня.
+         * Ячейка r[k] ещё не занята, поэтому приближение временно кладём в неё */
+        r[k] = *x;
+        EcoPoly_ObsIter(obs, r, k + 1, dm);
         if (dm <= ECO_POLY_TOL2) {
             return ECO_POLY_OK;
         }
@@ -135,7 +140,7 @@ static int16_t EcoPolyLaguerre_Find(const long double* c, uint32_t n, const EcoC
     return ECO_POLY_ERR_NOCONV;
 }
 
-static int16_t EcoPolyLaguerre_Core(const long double* c, uint32_t n, EcoComplexL* z) {
+static int16_t EcoPolyLaguerre_Core(const long double* c, uint32_t n, EcoComplexL* z, EcoPolyObserver* obs) {
     EcoComplexL x, w;
     long double bound;
     uint32_t k, tries;
@@ -147,16 +152,17 @@ static int16_t EcoPolyLaguerre_Core(const long double* c, uint32_t n, EcoComplex
         /* start point: "generic" direction at the distance of the Cauchy bound
          * (x = 0 is bad: p'(0) = 0 for many polynomials, for example x^n - 1) */
         x = EcoPoly_MulR(w, bound);
-        st = EcoPolyLaguerre_Find(c, n, z, k, bound, &x);
+        st = EcoPolyLaguerre_Find(c, n, z, k, bound, &x, obs);
         /* if the iteration cycles, restart from another point */
         for (tries = 1; st < 0 && tries < 8; tries++) {
             x = EcoPoly_MulR(EcoPoly_Mul(w, EcoPoly_Make(0.4L + 0.1L * (long double)tries, 0.9L)), bound);
-            st = EcoPolyLaguerre_Find(c, n, z, k, bound, &x);
+            st = EcoPolyLaguerre_Find(c, n, z, k, bound, &x, obs);
         }
         if (st < 0) {
             return st;
         }
         z[k] = x;
+        EcoPoly_ObsRoot(obs, (obs != 0) ? obs->iters : 0, k, x);   /* событие OnRootFound */
     }
     return ECO_POLY_OK;
 }
@@ -184,6 +190,11 @@ static int16_t ECOCALLMETHOD CEcoPolyLaguerre_4D0499F1_QueryInterface(/* in */ I
     /* Validate and retrieve requested interface */
     if ( IsEqualUGUID(riid, &IID_IEcoPolynomialMath) ) {
         *ppv = &pCMe->m_pVTblIEcoPolynomialMath;
+        pCMe->m_pVTblIEcoPolynomialMath->AddRef((IEcoPolynomialMath*)pCMe);
+    }
+    else if ( IsEqualUGUID(riid, &IID_IEcoConnectionPointContainer) ) {
+        /* интерфейс контейнера точек подключения: указатель на m_Conn (его первое поле - таблица) */
+        *ppv = &pCMe->m_Conn;
         pCMe->m_pVTblIEcoPolynomialMath->AddRef((IEcoPolynomialMath*)pCMe);
     }
     else if ( IsEqualUGUID(riid, &IID_IEcoUnknown) ) {
@@ -266,21 +277,21 @@ static int16_t ECOCALLMETHOD CEcoPolyLaguerre_4D0499F1_roots(/* in */ IEcoPolyno
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsD(EcoPolyLaguerre_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsD(EcoPolyLaguerre_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoPolyLaguerre_4D0499F1*)me)->m_Conn));
 }
 
 static int16_t ECOCALLMETHOD CEcoPolyLaguerre_4D0499F1_rootsf(/* in */ IEcoPolynomialMathPtr_t me, /* in */ const float* coeffs, /* in */ uint32_t num_coeffs, /* out */ EcoComplexF* out_roots, /* out */ uint32_t* out_count) {
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsF(EcoPolyLaguerre_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsF(EcoPolyLaguerre_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoPolyLaguerre_4D0499F1*)me)->m_Conn));
 }
 
 static int16_t ECOCALLMETHOD CEcoPolyLaguerre_4D0499F1_rootsl(/* in */ IEcoPolynomialMathPtr_t me, /* in */ const long double* coeffs, /* in */ uint32_t num_coeffs, /* out */ EcoComplexL* out_roots, /* out */ uint32_t* out_count) {
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsL(EcoPolyLaguerre_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsL(EcoPolyLaguerre_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoPolyLaguerre_4D0499F1*)me)->m_Conn));
 }
 
 /*
@@ -325,6 +336,10 @@ static int16_t ECOCALLMETHOD initCEcoPolyLaguerre_4D0499F1(/*in*/ CEcoPolyLaguer
     /* Check */
     if (result != 0 || pCMe->m_pIMem == 0) {
         result = ERR_ECO_GET_MEMORY_ALLOCATOR;
+    }
+    else {
+        /* Подготавливаем точку подключения компонента (задание 3) */
+        EcoPolyEv_Init(&pCMe->m_Conn, (IEcoUnknown*)&pCMe->m_pVTblIEcoPolynomialMath, pCMe->m_pIMem, "Laguerre (EcoPolyLaguerre)");
     }
 
     /* Freeing */
@@ -371,6 +386,8 @@ static void ECOCALLMETHOD deleteCEcoPolyLaguerre_4D0499F1(/* in */ CEcoPolyLague
 
     if (pCMe != 0 ) {
         pIMem = pCMe->m_pIMem;
+        /* Отпускаем приёмники, которые клиент не отключил */
+        EcoPolyEv_Done(&pCMe->m_Conn);
         /* Freeing */
         if ( pCMe->m_pISys != 0 ) {
             pCMe->m_pISys->pVTbl->Release(pCMe->m_pISys);
@@ -399,5 +416,6 @@ CEcoPolyLaguerre_4D0499F1 g_xCEcoPolyLaguerre_4D0499F1 = {
     deleteCEcoPolyLaguerre_4D0499F1,
     1, /* m_cRef */
     0, /* m_pIMem */
-    0  /* m_pISys */
+    0, /* m_pISys */
+    {0} /* m_Conn */
 };

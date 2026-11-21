@@ -35,14 +35,18 @@
  *   w_k = p(z_k) / p'(z_k)
  *   z_k <- z_k - w_k / (1 - w_k * sum_{j != k} 1 / (z_k - z_j))
  */
-static int16_t EcoPolyAberth_Core(const long double* c, uint32_t n, EcoComplexL* z) {
+static int16_t EcoPolyAberth_Core(const long double* c, uint32_t n, EcoComplexL* z, EcoPolyObserver* obs) {
     EcoComplexL p, dp, w, s, den, delta, diff;
     long double maxstep, step;
     long double best;
     uint32_t j, k, iter, stall;
+    int16_t found[ECO_POLY_MAX_DEGREE];       /* корень k уже объявлен событием OnRootFound */
     int16_t bad;
 
     EcoPoly_InitialGuess(c, n, z);
+    for (k = 0; k < n; k++) {
+        found[k] = 0;
+    }
     w = EcoPoly_Make(0.0L, 0.0L);
     den = EcoPoly_Make(1.0L, 0.0L);
     maxstep = 1.0L;
@@ -82,6 +86,7 @@ static int16_t EcoPolyAberth_Core(const long double* c, uint32_t n, EcoComplexL*
             }
             if (bad) {
                 EcoPoly_Perturb(&z[k]);
+                EcoPoly_ObsCollision(obs, k);      /* событие OnCollision */
                 maxstep = 1.0L;
                 continue;
             }
@@ -91,7 +96,12 @@ static int16_t EcoPolyAberth_Core(const long double* c, uint32_t n, EcoComplexL*
             if (step > maxstep) {
                 maxstep = step;
             }
+            if (!found[k] && step <= ECO_POLY_ROOT_TOL2) {
+                found[k] = 1;
+                EcoPoly_ObsRoot(obs, iter + 1, k, z[k]);   /* событие OnRootFound */
+            }
         }
+        EcoPoly_ObsIter(obs, z, n, maxstep);       /* событие OnIteration */
         if (maxstep <= ECO_POLY_TOL2) {
             return ECO_POLY_OK;
         }
@@ -131,6 +141,11 @@ static int16_t ECOCALLMETHOD CEcoPolyAberth_659EAEED_QueryInterface(/* in */ IEc
     /* Validate and retrieve requested interface */
     if ( IsEqualUGUID(riid, &IID_IEcoPolynomialMath) ) {
         *ppv = &pCMe->m_pVTblIEcoPolynomialMath;
+        pCMe->m_pVTblIEcoPolynomialMath->AddRef((IEcoPolynomialMath*)pCMe);
+    }
+    else if ( IsEqualUGUID(riid, &IID_IEcoConnectionPointContainer) ) {
+        /* интерфейс контейнера точек подключения: указатель на m_Conn (его первое поле - таблица) */
+        *ppv = &pCMe->m_Conn;
         pCMe->m_pVTblIEcoPolynomialMath->AddRef((IEcoPolynomialMath*)pCMe);
     }
     else if ( IsEqualUGUID(riid, &IID_IEcoUnknown) ) {
@@ -213,21 +228,21 @@ static int16_t ECOCALLMETHOD CEcoPolyAberth_659EAEED_roots(/* in */ IEcoPolynomi
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsD(EcoPolyAberth_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsD(EcoPolyAberth_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoPolyAberth_659EAEED*)me)->m_Conn));
 }
 
 static int16_t ECOCALLMETHOD CEcoPolyAberth_659EAEED_rootsf(/* in */ IEcoPolynomialMathPtr_t me, /* in */ const float* coeffs, /* in */ uint32_t num_coeffs, /* out */ EcoComplexF* out_roots, /* out */ uint32_t* out_count) {
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsF(EcoPolyAberth_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsF(EcoPolyAberth_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoPolyAberth_659EAEED*)me)->m_Conn));
 }
 
 static int16_t ECOCALLMETHOD CEcoPolyAberth_659EAEED_rootsl(/* in */ IEcoPolynomialMathPtr_t me, /* in */ const long double* coeffs, /* in */ uint32_t num_coeffs, /* out */ EcoComplexL* out_roots, /* out */ uint32_t* out_count) {
     if (me == 0) {
         return ECO_POLY_ERR_ARG;
     }
-    return EcoPoly_RootsL(EcoPolyAberth_Core, coeffs, num_coeffs, out_roots, out_count);
+    return EcoPoly_RootsL(EcoPolyAberth_Core, coeffs, num_coeffs, out_roots, out_count, EcoPolyEv_Observer(&((CEcoPolyAberth_659EAEED*)me)->m_Conn));
 }
 
 /*
@@ -272,6 +287,10 @@ static int16_t ECOCALLMETHOD initCEcoPolyAberth_659EAEED(/*in*/ CEcoPolyAberth_6
     /* Check */
     if (result != 0 || pCMe->m_pIMem == 0) {
         result = ERR_ECO_GET_MEMORY_ALLOCATOR;
+    }
+    else {
+        /* Подготавливаем точку подключения компонента (задание 3) */
+        EcoPolyEv_Init(&pCMe->m_Conn, (IEcoUnknown*)&pCMe->m_pVTblIEcoPolynomialMath, pCMe->m_pIMem, "Aberth-Ehrlich (EcoPolyAberth)");
     }
 
     /* Freeing */
@@ -318,6 +337,8 @@ static void ECOCALLMETHOD deleteCEcoPolyAberth_659EAEED(/* in */ CEcoPolyAberth_
 
     if (pCMe != 0 ) {
         pIMem = pCMe->m_pIMem;
+        /* Отпускаем приёмники, которые клиент не отключил */
+        EcoPolyEv_Done(&pCMe->m_Conn);
         /* Freeing */
         if ( pCMe->m_pISys != 0 ) {
             pCMe->m_pISys->pVTbl->Release(pCMe->m_pISys);
@@ -346,5 +367,6 @@ CEcoPolyAberth_659EAEED g_xCEcoPolyAberth_659EAEED = {
     deleteCEcoPolyAberth_659EAEED,
     1, /* m_cRef */
     0, /* m_pIMem */
-    0  /* m_pISys */
+    0, /* m_pISys */
+    {0} /* m_Conn */
 };
