@@ -28,6 +28,7 @@
 #include "IdEcoLab1.h"
 #include "IdEcoPolyAberth.h"
 #include "IdEcoPolyLaguerre.h"
+#include "EcoLab1_Test.h"
 
 /* The test client may use libc (only the components themselves must not) */
 #include <stdio.h>
@@ -379,6 +380,9 @@ int16_t EcoMain(IEcoUnknown* pIUnk) {
             goto Release;
         }
     }
+    result = TestLab1Events(pAlg[1]);
+    g_total++;
+    if (result == ERR_ECO_SUCCESS) g_passed++;
 
     /* ---------------- Task 43: roots of a polynomial ---------------- */
     for (a = first; a <= last; a++) {

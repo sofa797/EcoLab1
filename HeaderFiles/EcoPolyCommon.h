@@ -39,6 +39,13 @@
  */
 typedef int16_t (*EcoPolyCoreFn)(const long double* c, uint32_t n, EcoComplexL* z);
 
+typedef int16_t (*EcoPolyCoreContextFn)(
+    const long double* c,
+    uint32_t n,
+    EcoComplexL* z,
+    void* context
+);
+
 /* ---------------- complex arithmetic ---------------- */
 
 static inline long double EcoPoly_Abs(long double x) {
@@ -275,6 +282,168 @@ static inline int16_t EcoPoly_Solve(EcoPolyCoreFn core, const long double* a, ui
     EcoPoly_Sort(out, total);
     *count = total;
     return status;
+}
+
+static inline int16_t EcoPoly_SolveWithContext(
+    EcoPolyCoreContextFn core,
+    void* context,
+    const long double* a,
+    uint32_t m,
+    EcoComplexL* out,
+    uint32_t* count
+) {
+    long double c[ECO_POLY_MAX_DEGREE + 1];
+    EcoComplexL z[ECO_POLY_MAX_DEGREE];
+    uint32_t start, end, nz, n, i, total;
+    int16_t status;
+
+    if (core == 0 || a == 0 || out == 0 || count == 0 || m == 0) {
+        return ECO_POLY_ERR_ARG;
+    }
+    if (m > ECO_POLY_MAX_DEGREE + 1) {
+        return ECO_POLY_ERR_DEGREE;
+    }
+
+    *count = 0;
+
+    start = 0;
+    while (start < m && a[start] == 0.0L) {
+        start++;
+    }
+    if (start == m) {
+        return ECO_POLY_ERR_ZERO;
+    }
+
+    end = m - 1;
+    nz = 0;
+    while (a[end] == 0.0L) {
+        end--;
+        nz++;
+    }
+
+    n = end - start;
+
+    for (i = 0; i <= n; i++) {
+        c[i] = a[start + i] / a[start];
+    }
+
+    total = 0;
+    for (i = 0; i < nz; i++) {
+        out[total++] = EcoPoly_Make(0.0L, 0.0L);
+    }
+
+    status = ECO_POLY_OK;
+
+    if (n == 1) {
+        out[total++] = EcoPoly_Make(-c[1], 0.0L);
+    }
+    else if (n >= 2) {
+        status = core(c, n, z, context);
+        if (status < 0) {
+            return status;
+        }
+
+        for (i = 0; i < n; i++) {
+            if (EcoPoly_Abs(z[i].im) <= ECO_POLY_IM_SNAP * (1.0L + EcoPoly_Abs(z[i].re))) {
+                z[i].im = 0.0L;
+            }
+            out[total++] = z[i];
+        }
+    }
+
+    EcoPoly_Sort(out, total);
+    *count = total;
+    return status;
+}
+
+static inline int16_t EcoPoly_RootsWithContextL(
+    EcoPolyCoreContextFn core,
+    void* context,
+    const long double* coeffs,
+    uint32_t num,
+    EcoComplexL* out,
+    uint32_t* count
+) {
+    if (coeffs == 0 || out == 0 || count == 0 || num == 0) {
+        return ECO_POLY_ERR_ARG;
+    }
+    return EcoPoly_SolveWithContext(core, context, coeffs, num, out, count);
+}
+
+static inline int16_t EcoPoly_RootsWithContextD(
+    EcoPolyCoreContextFn core,
+    void* context,
+    const double* coeffs,
+    uint32_t num,
+    EcoComplexD* out,
+    uint32_t* count
+) {
+    long double a[ECO_POLY_MAX_DEGREE + 1];
+    EcoComplexL r[ECO_POLY_MAX_DEGREE];
+    uint32_t i, cnt;
+    int16_t res;
+
+    if (coeffs == 0 || out == 0 || count == 0 || num == 0) {
+        return ECO_POLY_ERR_ARG;
+    }
+    if (num > ECO_POLY_MAX_DEGREE + 1) {
+        return ECO_POLY_ERR_DEGREE;
+    }
+
+    for (i = 0; i < num; i++) {
+        a[i] = (long double)coeffs[i];
+    }
+
+    cnt = 0;
+    res = EcoPoly_SolveWithContext(core, context, a, num, r, &cnt);
+
+    if (res >= 0) {
+        for (i = 0; i < cnt; i++) {
+            out[i].re = (double)r[i].re;
+            out[i].im = (double)r[i].im;
+        }
+    }
+
+    *count = (res >= 0) ? cnt : 0;
+    return res;
+}
+
+static inline int16_t EcoPoly_RootsWithContextF(
+    EcoPolyCoreContextFn core,
+    void* context,
+    const float* coeffs,
+    uint32_t num,
+    EcoComplexF* out,
+    uint32_t* count
+) {
+    long double a[ECO_POLY_MAX_DEGREE + 1];
+    EcoComplexL r[ECO_POLY_MAX_DEGREE];
+    uint32_t i, cnt;
+    int16_t res;
+
+    if (coeffs == 0 || out == 0 || count == 0 || num == 0) {
+        return ECO_POLY_ERR_ARG;
+    }
+    if (num > ECO_POLY_MAX_DEGREE + 1) {
+        return ECO_POLY_ERR_DEGREE;
+    }
+
+    for (i = 0; i < num; i++) {
+        a[i] = (long double)coeffs[i];
+    }
+
+    cnt = 0;
+    res = EcoPoly_SolveWithContext(core, context, a, num, r, &cnt);
+
+    if (res >= 0) {
+        for (i = 0; i < cnt; i++) {
+            out[i].re = (float)r[i].re;
+            out[i].im = (float)r[i].im;
+        }
+    }
+
+    *count = (res >= 0) ? cnt : 0;
+    return res;
 }
 
 /* ---------------- wrappers for float / double / long double ---------------- */

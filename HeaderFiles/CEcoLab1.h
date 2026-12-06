@@ -25,33 +25,21 @@
 #include "IEcoSystem1.h"
 #include "IdEcoMemoryManager1.h"
 
+#include "IEcoConnectionPoint.h"
+#include "IEcoConnectionPointContainer.h"
+
 typedef struct CEcoLab1_18D23C4C* CEcoLab1_18D23C4CPtr_t;
 
 typedef struct CEcoLab1_18D23C4C {
-
-    /* IEcoPolynomialMath interface function table */
     IEcoPolynomialMathVTbl* m_pVTblIEcoPolynomialMath;
-
-
-    /* Instance initialization */
+    IEcoConnectionPointContainerVTbl* m_pVTblIEcoConnectionPointContainer;
+    IEcoConnectionPoint* m_pConnectionPoint;
     int16_t (ECOCALLMETHOD *Init)(/*in*/ CEcoLab1_18D23C4CPtr_t pCMe, /* in */ IEcoUnknownPtr_t pIUnkSystem);
-    /* Instance creation */
-    int16_t (ECOCALLMETHOD *Create)(/*in*/ CEcoLab1_18D23C4CPtr_t pCMe, /* in */ IEcoUnknownPtr_t pIUnkSystem, /* in */ IEcoUnknownPtr_t pIUnkOuter);
-    /* Deletion */
+    int16_t (ECOCALLMETHOD *Create)(/*in*/ CEcoLab1_18D23C4CPtr_t pCMe, /* in */ IEcoUnknownPtr_t pIUnkSystem, IEcoUnknownPtr_t pIUnkOuter);
     void (ECOCALLMETHOD *Delete)(/*in*/ CEcoLab1_18D23C4CPtr_t pCMe);
-
-
-    /* Reference counter */
     uint32_t m_cRef;
-
-    /* Interface for memory operations */
     IEcoMemoryAllocator1* m_pIMem;
-
-    /* System interface */
     IEcoSystem1* m_pISys;
-
-    /* The component is stateless (service approach): all data are passed to the methods as parameters */
-
 } CEcoLab1_18D23C4C;
 
 #endif /* __C_ECOLAB1_H__ */
