@@ -1,4 +1,3 @@
-
 #include "EcoLab1_Test.h"
 #include "IEcoConnectionPoint.h"
 #include "IEcoConnectionPointContainer.h"
@@ -54,7 +53,9 @@ int16_t TestLab1Events(IEcoPolynomialMath* pAlg) {
     IEcoConnectionPointContainer* pCPC = 0;
     IEcoConnectionPoint* pCP = 0;
     uint32_t cookie = 0;
+    uint32_t subscribed = 0;
     int16_t result = ERR_ECO_FAIL;
+    int16_t cleanupResult = ERR_ECO_SUCCESS;
     uint32_t rootCount = 0;
     double eventCoeffs[] = {1.0, -3.0, 2.0};
     EcoComplexD roots[2];
@@ -84,6 +85,7 @@ int16_t TestLab1Events(IEcoPolynomialMath* pAlg) {
         goto Cleanup;
     }
 
+    subscribed = 1;
     printf("[EVENT TEST] Successfully subscribed, cookie = %u\n", cookie);
 
     result = pAlg->pVTbl->roots(pAlg, eventCoeffs, 3, roots, &rootCount);
@@ -103,14 +105,23 @@ int16_t TestLab1Events(IEcoPolynomialMath* pAlg) {
     }
 
 Cleanup:
-    if (cookie != 0 && pCP != 0) {
-        pCP->pVTbl->Unadvise(pCP, cookie);
+    if (subscribed != 0 && pCP != 0) {
+        cleanupResult = pCP->pVTbl->Unadvise(pCP, cookie);
+        if (cleanupResult == ERR_ECO_SUCCESS) {
+            printf("[EVENT TEST] Successfully unsubscribed\n");
+        }
+        else {
+            printf("[FAIL] Cannot unsubscribe from events, error = %d\n", cleanupResult);
+            result = ERR_ECO_FAIL;
+        }
     }
+
     if (pCP != 0) {
         pCP->pVTbl->Release(pCP);
     }
     if (pCPC != 0) {
         pCPC->pVTbl->Release(pCPC);
     }
+
     return result;
 }
